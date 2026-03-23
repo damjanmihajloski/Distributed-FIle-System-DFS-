@@ -6,7 +6,7 @@
 
 # Ignore common folder and output folder
 common
-outbut
+output
 
 # Ignore all files of type .pyc
 *.pyc
