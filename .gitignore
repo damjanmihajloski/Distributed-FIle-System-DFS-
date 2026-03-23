@@ -1,0 +1,15 @@
+# Ignore all .bin files
+*.bin
+
+# Ignore Python environment folder
+.venv
+
+# Ignore common folder and output folder
+common
+outbut
+
+# Ignore all files of type .pyc
+*.pyc
+# ignore input folder and outputfiles folder 
+input
+outputfiles

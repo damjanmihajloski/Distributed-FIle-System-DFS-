@@ -1,0 +1,153 @@
+import socket
+import json
+
+from metadata_manager import (
+    load_datanodes_metadata,
+    load_files_metadata,
+    save_files_metadata,
+    get_active_datanodes,
+    add_file_metadata
+)
+
+HOST = "127.0.0.1"
+PORT = 5000
+
+def start_master():
+    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    server.bind((HOST,PORT))
+    server.listen()
+    server.settimeout(30.0)
+
+    print(f"Master server listening on {HOST}:{PORT}")
+
+    while True:
+        conn, addr = server.accept()
+        print("Connected by", addr)
+        try:
+            print("Zdravo")
+            data = conn.recv(4096)
+            request = json.loads(data.decode("utf-8"))
+            print("Zdravo 2")
+
+            print("REQUEST:", request)
+            print("FILE_NAME:", request["file_name"])
+            print("TYPE:", type(request["file_name"]))
+
+            if request["type"] == "UPLOAD_REQUEST":
+                file_name = request["file_name"]
+                print(file_name)
+                print(type(file_name))
+                num_chunks = request["num_chunks"]
+                response = upload_request(file_name, num_chunks)
+    
+            
+            elif request["type"] == "DOWNLOAD REQUEST":
+                file_name = request["file_name"]
+                response = download_request(file_name)
+            
+            else:
+                response = {
+                    "status" : "ERROR",
+                    "message" : "Unknown request type"
+                }
+
+            # print("Recived:", data)
+
+            # response = {
+            #     "status" : "OK"
+            # }
+
+            response_bytes = json.dumps(response).encode("utf-8")
+            conn.sendall(response_bytes)
+        
+        except Exception as e:
+            error_response = {
+                "status" : "ERROR",
+                "message" : str(e)
+            }
+            conn.sendall(json.dumps(error_response).encode("utf-8"))
+
+        except KeyboardInterrupt:
+            print("Keyboard Interrupt")
+            server.close()
+
+        finally:
+            server.close()
+
+
+
+def upload_request(file_name, num_chunks):
+    
+    # Load datanodes metadata
+    datanodes_metadata = load_datanodes_metadata()
+    active_datanodes = get_active_datanodes(datanodes_metadata)
+
+    if not active_datanodes:
+        return {
+            "status" : "ERROR",
+            "message" : "No active DataNode available"
+        }
+
+    files_metadata = load_files_metadata()
+    print(files_metadata)
+
+    if file_name in files_metadata:
+        return  {
+                "status" : "ERROR",
+                "message" : f"File {file_name} already exist"
+                } 
+
+    # Round-Robin Implementation
+
+    chunk_assignments = []
+
+    for i in range(num_chunks):
+        selected_node = active_datanodes[i % len(active_datanodes)]
+
+        chunk_assignment = {
+            "chunk_id" : f"{file_name}_chunk_{i}",
+            "node" : selected_node["id"],
+            "host" : selected_node["host"],
+            "port" : selected_node["port"]
+        }
+
+        chunk_assignments.append(chunk_assignment)
+
+
+    # File metadata 
+
+    files_metadata = add_file_metadata(files_metadata, file_name, chunk_assignments)
+    save_files_metadata(files_metadata)
+
+    return {
+        "status" : "OK",
+        "file_name" : file_name,
+        "chunks" : chunk_assignments
+    }
+
+def download_request(file_name):
+    print("download_request file_name =", file_name)
+    print("download_request type =", type(file_name))
+    files_metadata = load_files_metadata()
+
+    print(files_metadata)
+    if str(file_name) not in files_metadata:
+        return {
+            "status" : "ERROR",
+            "message" : f"File {file_name} does not exist"
+        }
+    
+    print("FILES METADATA =", files_metadata)
+    print("FILES METADATA TYPE =", type(files_metadata))
+    
+    file_info = files_metadata[file_name]
+
+    return {
+        "status" : "OK",
+        "file_name" : file_name,
+        "num_chunks" : file_info["num_chunks"],
+        "chunks" : file_info["chunks"]
+    }
+
+if __name__ == "__main__":
+    start_master()
