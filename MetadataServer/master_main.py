@@ -74,45 +74,54 @@ def start_master():
         finally:
             server.close()
 
-
-
 def upload_request(file_name, num_chunks):
     
     # Load datanodes metadata
     datanodes_metadata = load_datanodes_metadata()
     active_datanodes = get_active_datanodes(datanodes_metadata)
 
-    if not active_datanodes:
-        return {
+    if(len(active_datanodes) < 2 ):
+        return{ 
             "status" : "ERROR",
-            "message" : "No active DataNode available"
+            "message" : "At least 2 active datanodes are required for replication"
         }
-
+    
     files_metadata = load_files_metadata()
-    print(files_metadata)
-
+    
     if file_name in files_metadata:
-        return  {
-                "status" : "ERROR",
-                "message" : f"File {file_name} already exist"
-                } 
+        return{
+            "status" : "ERROR",
+            "message" : f"File {file_name} already_exists"
+        }
+    
+    print(files_metadata)
 
     # Round-Robin Implementation
 
     chunk_assignments = []
 
     for i in range(num_chunks):
-        selected_node = active_datanodes[i % len(active_datanodes)]
+        first_node = active_datanodes[i % len(active_datanodes)]
+        second_node = active_datanodes[(i+1) % len(active_datanodes)]
 
         chunk_assignment = {
             "chunk_id" : f"{file_name}_chunk_{i}",
-            "node" : selected_node["id"],
-            "host" : selected_node["host"],
-            "port" : selected_node["port"]
+            "replicas" : [
+                {
+                    "node" : first_node["id"],
+                    "host" : first_node["host"],
+                    "port" : first_node["port"]
+                },
+                {
+                    "node" : second_node["id"],
+                    "host" : second_node["host"],
+                    "port" : second_node["port"]
+                }
+
+            ]
         }
 
         chunk_assignments.append(chunk_assignment)
-
 
     # File metadata 
 

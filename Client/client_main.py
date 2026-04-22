@@ -116,24 +116,28 @@ def upload_file(file_path):
 
     for i, chunk_info, in enumerate(chunk_plan):
         chunk_id = chunk_info["chunk_id"]
-        host = chunk_info["host"]
-        port = chunk_info["port"]
+        replicas = chunk_info["replicas"]
 
-        print(f"[CLIENT] Sending {chunk_id} to {host}:{port}")
+        for replica in replicas:
+            host = replica["host"]
+            port = replica["port"]
+            node = replica["node"]
 
-        result = send_chunk_to_datanode(chunk_id,chunks[i], host, port)
-        print(f"[CLIENT] Result for {chunk_id}:{result}")
+            print(f"[CLIENT] Sending {chunk_id} to replica {node} at {host}:{port}")
 
-        upload_results.append(result)
+            result = send_chunk_to_datanode(chunk_id, chunks[i], host, port)
+            print(f"[CLIENT] Result for {chunk_id}:{result}")
+
+            upload_results.append(result)
 
     all_success = all(
     result is not None and result.get("status") == "OK"
     for result in upload_results
 )
     if all_success:
-        print("[CLINET] FIle upload completed successfuly")
+        print("[CLIENT] FIle upload with replication completed successfuly")
     else:
-        print("[CLIENT] File upload completed with errors")
+        print("[CLIENT] File upload completed with replication errors")
 
 
 
@@ -181,6 +185,8 @@ def get_chunk_from_datanode(chunk_id, host, port):
 
         client.close()
 
+        print(f"[CLIENT] Response from {host}:{port} for {chunk_id}: {response}")
+
         if response.get("status") != "OK":
             return None
 
@@ -190,7 +196,7 @@ def get_chunk_from_datanode(chunk_id, host, port):
         return chunk_bytes
 
     except Exception as e:
-        print("[CLIENT ERROR - GET CHUNK]", e)
+        print(f"[CLIENT ERROR - GET CHUNK] {host}:{port} -> {e}")
         return None
 
 def merge_chunks(chunks, output_path):
@@ -215,26 +221,36 @@ def download_file(file_name):
 
     for chunk_info in chunk_plan:
         chunk_id = chunk_info["chunk_id"]
-        host = chunk_info["host"]
-        port = chunk_info["port"]
+        replicas = chunk_info["replicas"] 
 
-        print(f"[CLIENT] Fetching {chunk_id} from {host}:{port}")
+        chunk_data = None
 
-        chunk_data = get_chunk_from_datanode(chunk_id, host, port)
+        for replica in replicas:
+            host = replica["host"]
+            port = replica["port"]
+            node = replica["node"]
 
+            print(f"[CLIENT] Fetching {chunk_id} from replica {node} at :{host}:{port}")
+
+            chunk_data = get_chunk_from_datanode(chunk_id, host, port)
+
+            if chunk_data is not None:
+                print(f"[CLIENT] Successfully fetched {chunk_id} from {node}")
+                break
+                
         if chunk_data is None:
-            print(f"[CLIENT] Failed to download {chunk_id}")
-            return
-
+            print(f"[CLIENT] Failed to download {chunk_id} from all replicas")
+            return   # 🔥 многу важно
+    
         downloaded_chunks.append(chunk_data)
 
-    output_path = f"output_files/{file_name}"
 
     os.makedirs("output_files", exist_ok=True)
+    output_path = f"output_files/{file_name}"
 
     merge_chunks(downloaded_chunks, output_path)
 
-    print(f"[CLIENT] File downloaded successfully → {output_path}")
+    print(f"[CLIENT] File downloaded successfully with replica → {output_path}")
 
 if __name__ == "__main__":
     

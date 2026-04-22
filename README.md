@@ -1,5 +1,4 @@
-
-# Distributed File System (DFS) 
+# Distributed File System (DFS)
 
 ## 1. Project Overview
 
@@ -12,7 +11,7 @@ The system enables storing and retrieving files across multiple nodes by:
 
 A central server (**Master**) manages metadata and coordinates communication between clients and storage nodes.
 
-### Features
+### Featuresö
 
 - File upload
 - Chunk-based data distribution
