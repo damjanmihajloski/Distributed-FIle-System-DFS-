@@ -1,5 +1,7 @@
 import socket
 import json
+import time 
+
 
 from metadata_manager import (
     load_datanodes_metadata,
@@ -11,6 +13,10 @@ from metadata_manager import (
 
 HOST = "127.0.0.1"
 PORT = 5000
+
+# Hearhbeat functionality 
+datanodes_last_seen = {}
+HEARTBEAT_TIMEOUT = 10
 
 def start_master():
     server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -24,14 +30,14 @@ def start_master():
         conn, addr = server.accept()
         print("Connected by", addr)
         try:
-            print("Zdravo")
+            # print("Zdravo")
             data = conn.recv(4096)
             request = json.loads(data.decode("utf-8"))
-            print("Zdravo 2")
+         #  print("Zdravo 2")
 
             print("REQUEST:", request)
-            print("FILE_NAME:", request["file_name"])
-            print("TYPE:", type(request["file_name"]))
+            # print("FILE_NAME:", request["file_name"])
+            # print("TYPE:", type(request["file_name"]))
 
             if request["type"] == "UPLOAD_REQUEST":
                 file_name = request["file_name"]
@@ -41,9 +47,21 @@ def start_master():
                 response = upload_request(file_name, num_chunks)
     
             
-            elif request["type"] == "DOWNLOAD REQUEST":
+            elif request["type"] == "DOWNLOAD_REQUEST":
                 file_name = request["file_name"]
                 response = download_request(file_name)
+
+            elif request["type"] == "HEARTBEAT":
+                node_id = request["node_id"]
+                datanodes_last_seen[node_id] = time.time()
+
+                print(f"[MASTER] HEARTBEAT RECEIVED FROM {node_id}")
+                print("LAST SEEN:", datanodes_last_seen)
+
+                response = {
+                    "status" : "OK",
+                    "message" : "Hearthbeat recieved"
+                }
             
             else:
                 response = {
@@ -72,13 +90,18 @@ def start_master():
             server.close()
 
         finally:
-            server.close()
+            conn.close()
 
 def upload_request(file_name, num_chunks):
     
     # Load datanodes metadata
-    datanodes_metadata = load_datanodes_metadata()
-    active_datanodes = get_active_datanodes(datanodes_metadata)
+    # datanodes_metadata = load_datanodes_metadata()
+    # active_datanodes = get_active_datanodes(datanodes_metadata)
+
+    active_datanodes = get_active_datanodes_by_hearthbeat()
+
+    print("ACTIVE DATANODES:", active_datanodes)
+    print("LAST SEEN:", datanodes_last_seen)
 
     if(len(active_datanodes) < 2 ):
         return{ 
@@ -157,6 +180,26 @@ def download_request(file_name):
         "num_chunks" : file_info["num_chunks"],
         "chunks" : file_info["chunks"]
     }
+
+
+def get_active_datanodes_by_hearthbeat():
+    datanodes_metadata = load_datanodes_metadata()
+    active_nodes = []
+    now = time.time()
+
+    for node_id, node_info in datanodes_metadata.items():
+        last_seen = datanodes_last_seen.get(node_id)
+
+        if last_seen is not None and now - last_seen <= HEARTBEAT_TIMEOUT:
+            active_nodes.append({
+                "id": node_id,
+                "host" : node_info["host"],
+                "port" : node_info["port"]
+            })
+
+    return active_nodes
+
+
 
 if __name__ == "__main__":
     start_master()

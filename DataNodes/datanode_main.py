@@ -3,6 +3,8 @@ import os
 import base64
 import sys
 import json
+import time 
+import threading 
 
 HOST = "127.0.0.1"
 NODE_ID = sys.argv[1]
@@ -40,7 +42,16 @@ def start_datanode():
     server.bind((HOST,PORT))
     server.listen()
 
+
     print(f"DataNode Listening on {HOST}:{PORT}")
+
+    hearthbeat_thread = threading.Thread(
+                    target= send_hearthbeat,
+                    args = (NODE_ID,),
+                    daemon = True
+                )
+       
+    hearthbeat_thread.start()
 
     try:
         while True:
@@ -107,7 +118,25 @@ def start_datanode():
         server.close()
 
 
+def send_hearthbeat(node_id, master_host = "127.0.0.1", master_port = 5000):
+    while True:
+        try:
+            message = {
+                "type" : "HEARTBEAT",
+                "node_id" : node_id,
+            }
 
+            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            s.connect((master_host, master_port))
+            s.sendall(json.dumps(message).encode("utf-8"))
+            s.close()
+
+            print(f"[DATANODE {node_id}] hearthbeat sent")
+        
+        except Exception as e:
+            print(f"[DATANODE {node_id}] Hearthbeat error:", e)
+
+        time.sleep(3)
 
 
 if __name__ == "__main__":

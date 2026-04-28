@@ -143,7 +143,7 @@ def upload_file(file_path):
 
 def request_download_from_master(file_name):
     request = {
-        "type" : "DOWNLOAD REQUEST",
+        "type" : "DOWNLOAD_REQUEST",
         "file_name" : file_name
     }
 
@@ -197,7 +197,7 @@ def get_chunk_from_datanode(chunk_id, host, port):
 
     except Exception as e:
         print(f"[CLIENT ERROR - GET CHUNK] {host}:{port} -> {e}")
-        return None
+        return None 
 
 def merge_chunks(chunks, output_path):
     with open(output_path, "wb") as f:
@@ -254,11 +254,11 @@ def download_file(file_name):
 
 if __name__ == "__main__":
     
-    # upload_file("../input_files/example.txt")
+    upload_file("../input_files/example.txt")
 
     # response = request_download_from_master("example.txt")
 
     # print(response)
 
-    download_file("example.txt")
+    # download_file("example.txt")
     

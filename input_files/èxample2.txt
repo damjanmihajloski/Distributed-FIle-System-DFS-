@@ -1,0 +1,3 @@
+This is second example and it is created in order to make another example for testing Purposes. I am writing rand explanations just
+to add more words, becasue I want the algorithm to have enough memmory to split them in chunks. I think that this is enough
+words and explanation I will proceed now with the code :).
