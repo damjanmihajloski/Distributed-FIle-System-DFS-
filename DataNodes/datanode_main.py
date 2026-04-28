@@ -16,7 +16,7 @@ STORAGE_DIR = os.path.join(BASE_DIR,"storage", NODE_ID)
 os.makedirs(STORAGE_DIR, exist_ok=True)
 
 def store_chunks(chunk_id, chunk_data_base64, storage_dir):
-    chunk_bytes =  base64.b16decode(chunk_data_base64.encode("utf-8"))
+    chunk_bytes =  base64.b64decode(chunk_data_base64.encode("utf-8"))
 
     file_path = os.path.join(storage_dir, f"{chunk_id}.bin")
 
@@ -62,6 +62,8 @@ def start_datanode():
             try:
                 data = conn.recv(4096)
                 request = json.loads(data.decode("utf-8"))
+                print(f"[DATANODE {NODE_ID}] RECEIVED REQUEST:", request)
+                print(f"[DATANODE {NODE_ID}] REQUEST TYPE:", request["type"])
 
                 if request["type"] == "STORE_CHUNK":
                     chunk_id =  request["chunk_id"]
@@ -93,7 +95,21 @@ def start_datanode():
                             "chunk_id" : chunk_id,
                             "chunk_data" : chunk_data_base64
                         }
+                elif request["type"] == "DELETE_CHUNK":
+                    chunk_id = request["chunk_id"]
 
+                    deleted = delete_chunk(chunk_id, STORAGE_DIR)
+
+                    if deleted:
+                        response = {
+                        "status": "OK",
+                        "message": f"Chunk {chunk_id} deleted"
+                        }
+                    else:
+                        response = {
+                            "status": "ERROR",
+                            "message": f"Chunk {chunk_id} not found"
+                        }
                 else:
 
                     response = {
@@ -137,6 +153,16 @@ def send_hearthbeat(node_id, master_host = "127.0.0.1", master_port = 5000):
             print(f"[DATANODE {node_id}] Hearthbeat error:", e)
 
         time.sleep(3)
+
+
+def delete_chunk(chunk_id, storage_dir):
+    file_path = os.path.join(storage_dir, f"{chunk_id}.bin")
+
+    if not os.path.exists(file_path):
+        return False
+
+    os.remove(file_path)
+    return True
 
 
 if __name__ == "__main__":

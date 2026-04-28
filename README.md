@@ -2,127 +2,328 @@
 
 ## 1. Project Overview
 
-This project implements a simplified **Distributed File System (DFS)** inspired by systems like Google File System (GFS) and Hadoop Distributed File System (HDFS).
+This project implements a simplified **Distributed File System (DFS)** inspired by large-scale systems such as **Google File System (GFS)** and  **Hadoop Distributed File System (HDFS)** .
 
-The system enables storing and retrieving files across multiple nodes by:
+The system enables reliable storage and retrieval of files across multiple nodes by:
 
-- Splitting files into smaller pieces (**chunks**)
-- Distributing these chunks across multiple machines (**DataNodes**)
+* Splitting files into smaller pieces ( **chunks** )
+* Distributing chunks across multiple machines ( **DataNodes** )
+* Replicating data for fault tolerance
+* Monitoring node health using heartbeats
 
-A central server (**Master**) manages metadata and coordinates communication between clients and storage nodes.
-
-### Featuresö
-
-- File upload
-- Chunk-based data distribution
-- Distributed storage across multiple nodes
-- File download and reconstruction
+A central server ( **Master / Metadata Server** ) manages metadata and coordinates communication between clients and storage nodes.
 
 ---
 
-## 2. System Architecture
+## 2. Key Features
+
+### Core Functionality
+
+* File upload
+* File download and reconstruction
+* Chunk-based data distribution
+* Distributed storage across multiple nodes
+
+### Advanced Features (Version 2)
+
+* **Replication (2x)** for fault tolerance
+* **Heartbeat mechanism** for node monitoring
+* **Automatic failure detection**
+* **Fallback download (replica-based)**
+* **Delete functionality (file + chunks)**
+* **Dynamic active node selection**
+
+---
+
+## 3. System Architecture
 
 The system consists of three main components:
 
-### 2.1 Master (Metadata Server)
+
+```mermaid
+flowchart TD
+
+    C[Client]
+    M[Metadata Server<br/>Master]
+
+    DN1[DataNode 1<br/>Local Chunk Storage]
+    DN2[DataNode 2<br/>Local Chunk Storage]
+
+    META[(files_metadata.json)]
+    HB[(In-memory<br/>Heartbeat State)]
+
+    C -->|UPLOAD_REQUEST<br/>DOWNLOAD_REQUEST<br/>DELETE_REQUEST| M
+    M -->|Chunk plan<br/>Replica locations<br/>Delete plan| C
+
+    C -->|STORE_CHUNK<br/>GET_CHUNK<br/>DELETE_CHUNK| DN1
+    C -->|STORE_CHUNK<br/>GET_CHUNK<br/>DELETE_CHUNK| DN2
+
+    DN1 -->|HEARTBEAT| M
+    DN2 -->|HEARTBEAT| M
+
+    M --> META
+    M --> HB
+
+    DN1 -.->|Replica copy| DN2
+    DN2 -.->|Replica copy| DN1
+```
+
+---
+
+### 3.1 Master (Metadata Server)
 
 The **Master server** is responsible for managing metadata and coordinating the system.
 
-**Responsibilities:**
+#### Responsibilities:
 
-- Maintains mapping: `file → chunks → datanodes`
-- Handles upload and download requests
-- Assigns DataNodes using a **round-robin strategy**
-- Stores metadata in a JSON file
+* Maintains mapping:
+  ```
+  file → chunks → replicas (DataNodes)
+  ```
+* Handles:
+  * `UPLOAD_REQUEST`
+  * `DOWNLOAD_REQUEST`
+  * `DELETE_REQUEST`
+* Assigns DataNodes using **round-robin strategy**
+* Tracks active nodes using **heartbeat timestamps**
+* Stores metadata in:
+  ```
+  files_metadata.json
+  ```
 
-**Note:**
-The Master does **not** store actual file data—only metadata.
+#### Important:
 
----
-
-### 2.2 DataNodes
-
-**DataNodes** are responsible for storing the actual file data.
-
-**Responsibilities:**
-
-- Receive chunks from the client (`STORE_CHUNK`)
-- Store chunks locally as binary files
-- Serve chunks on request (`GET_CHUNK`)
-
-Each DataNode maintains its own storage directory.
+The Master **does NOT store actual file data** — only metadata.
 
 ---
 
-### 2.3 Client
+### 3.2 DataNodes
+
+**DataNodes** store the actual file data.
+
+#### Responsibilities:
+
+* Store chunks (`STORE_CHUNK`)
+* Serve chunks (`GET_CHUNK`)
+* Delete chunks (`DELETE_CHUNK`)
+* Send heartbeat signals to Master
+
+Each DataNode maintains its own local storage:
+
+```
+storage/node1/
+storage/node2/
+```
+
+---
+
+### 3.3 Client
 
 The **Client** interacts with the DFS system.
 
-**Responsibilities:**
+#### Responsibilities:
 
-- Splits files into chunks
-- Sends upload requests to the Master
-- Sends chunks to assigned DataNodes
-- Requests file downloads from the Master
-- Retrieves chunks from DataNodes
-- Reconstructs the original file
-
----
-
-## 3. Communication Model
-
-Communication is implemented using **TCP sockets** and **JSON messages**.
-
-### Upload Flow
-
-1. Client → Master (`UPLOAD_REQUEST`)
-2. Master → Client (chunk distribution plan)
-3. Client → DataNodes (`STORE_CHUNK`)
-4. DataNodes → Client (confirmation)
-
-### Download Flow
-
-1. Client → Master (`DOWNLOAD_REQUEST`)
-2. Master → Client (metadata + chunk locations)
-3. Client → DataNodes (`GET_CHUNK`)
-4. DataNodes → Client (chunk data)
-5. Client merges chunks into the final file
+* Splits files into chunks
+* Sends requests to Master
+* Transfers data directly to/from DataNodes
+* Reconstructs files after download
+* Handles replication logic during upload
+* Implements fallback logic during download
 
 ---
 
-## 4. Implementation Details
+## 4. Communication Model
 
-### 4.1 File Chunking
-
-Files are split into fixed-size chunks (e.g., **1024 bytes**).
-
-Each chunk is treated as an independent unit.
+Communication is implemented using **TCP sockets** and  **JSON messages** .
 
 ---
 
-### 4.2 Metadata Management
+### 4.1 Upload Flow
 
-Metadata is stored in a **JSON file**, including:
-
-- File name
-- Chunk identifiers
-- DataNode locations
-
-This enables efficient tracking and retrieval of distributed data.
+1. Client → Master:
+   ```
+   UPLOAD_REQUEST
+   ```
+2. Master → Client:
+   ```
+   Chunk Plan (with replicas)
+   ```
+3. Client → DataNodes:
+   ```
+   STORE_CHUNK
+   ```
+4. DataNodes → Client:
+   ```
+   Confirmation
+   ```
 
 ---
 
-### 4.3 Load Balancing
+### 4.2 Download Flow
 
-Chunks are distributed across DataNodes using a **round-robin strategy**, ensuring balanced storage usage.
+1. Client → Master:
+   ```
+   DOWNLOAD_REQUEST
+   ```
+2. Master → Client:
+   ```
+   Chunk locations (replicas)
+   ```
+3. Client → DataNodes:
+   ```
+   GET_CHUNK
+   ```
+4. DataNodes → Client:
+   ```
+   Chunk data
+   ```
+5. Client:
+   ```
+   Merge chunks → reconstruct file
+   ```
 
 ---
 
-### 4.4 Chunk Storage
+### 4.3 Delete Flow
 
-Each chunk is stored as a binary file in the assigned DataNode directory.
+1. Client → Master:
+   ```
+   DELETE_REQUEST
+   ```
+2. Master → Client:
+   ```
+   List of chunks + replicas
+   ```
+3. Client → DataNodes:
+   ```
+   DELETE_CHUNK
+   ```
+4. Master:
+   ```
+   Removes file metadata
+   ```
 
-**Example:**
+---
+
+### 4.4 Heartbeat Flow
+
+DataNodes periodically send:
+
+```
+HEARTBEAT → Master
+```
+
+Master tracks:
+
+```
+node_id → last_seen_timestamp
+```
+
+---
+
+## 5. Fault Tolerance
+
+### 5.1 Replication
+
+Each chunk is stored on  **two DataNodes** :
+
+```
+chunk_0 → node1, node2
+```
+
+---
+
+### 5.2 Failure Detection
+
+A DataNode is considered **dead** if:
+
+```
+current_time - last_seen > HEARTBEAT_TIMEOUT
+```
+
+---
+
+### 5.3 Fault-Tolerant Download
+
+Client attempts to retrieve chunks from replicas:
+
+```
+Try node1 → if fail → try node2
+```
+
+---
+
+## 6. Implementation Details
+
+---
+
+### 6.1 File Chunking
+
+Files are split into fixed-size chunks:
+
+```
+chunk_size = 1024 bytes (or configurable)
+```
+
+---
+
+### 6.2 Metadata Management
+
+Stored in:
+
+```
+files_metadata.json
+```
+
+Includes:
+
+* File name
+* Number of chunks
+* Chunk IDs
+* Replica locations
+
+---
+
+### 6.3 Node Status Tracking
+
+Stored in memory (runtime only):
+
+```
+datanodes_last_seen = {
+    node1: timestamp,
+    node2: timestamp
+}
+```
+
+Node status is dynamically computed:
+
+* alive
+* dead
+
+---
+
+### 6.4 Load Balancing
+
+Chunks are assigned using  **round-robin strategy** :
+
+```
+node1 → node2 → node1 → node2 ...
+```
+
+---
+
+### 6.5 Data Encoding
+
+Binary data is encoded using **Base64** for transmission:
+
+* Upload: bytes → Base64
+* Download: Base64 → bytes
+
+---
+
+### 6.6 Chunk Storage
+
+Chunks are stored as binary files:
 
 ```
 example.txt_chunk_0.bin
@@ -130,18 +331,9 @@ example.txt_chunk_0.bin
 
 ---
 
-### 4.5 Data Transfer
+### 6.7 File Reconstruction
 
-Since communication uses JSON, binary data is encoded using **Base64**:
-
-- **Upload:** bytes → Base64
-- **Download:** Base64 → bytes
-
----
-
-### 4.6 File Reconstruction
-
-The Client reconstructs the original file by merging all retrieved chunks:
+Client reconstructs the file using:
 
 ```
 merge_chunks(chunks, output_path)
@@ -149,14 +341,59 @@ merge_chunks(chunks, output_path)
 
 ---
 
-### 4.7 Data Integrity Validation
+### 6.8 Data Integrity Validation
 
-To ensure correctness, the system verifies:
+System verifies correctness by comparing:
 
 ```
 original_file == downloaded_file
 ```
 
-This guarantees that the reconstructed file matches the original.
+---
+
+## 7. Project Structure (Example)
+
+```
+DFS/
+│
+├── Client/
+│   └── client_main.py
+│
+├── DataNodes/
+│   ├── datanode_main.py
+│   └── storage/
+│
+├── MetadataServer/
+│   ├── master_main.py
+│   ├── metadata_manager.py
+│   └── files_metadata.json
+│
+└── input_files/
+```
 
 ---
+
+## 8. Future Improvements
+
+Possible extensions include:
+
+* Automatic **re-replication** after node failure
+* Checksum-based data integrity validation
+* Dynamic replication factor
+* Distributed metadata (removing single point of failure)
+* Load-aware scheduling
+* Parallel chunk transfer
+
+---
+
+## 9. Conclusion
+
+This project demonstrates a functional distributed file system with:
+
+* Data distribution
+* Replication
+* Fault tolerance
+* Node monitoring
+* Metadata-driven architecture
+
+It provides a solid foundation for understanding real-world distributed storage systems like HDFS.

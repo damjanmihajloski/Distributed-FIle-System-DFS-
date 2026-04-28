@@ -252,10 +252,83 @@ def download_file(file_name):
 
     print(f"[CLIENT] File downloaded successfully with replica → {output_path}")
 
+
+def delete_chunk_from_datanode(chunk_id, host, port):
+    request = {
+        "type": "DELETE_CHUNK",
+        "chunk_id": chunk_id
+    }
+
+    request_bytes = json.dumps(request).encode("utf-8")
+
+    try:
+        client = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        client.connect((host, port))
+        client.sendall(request_bytes)
+
+        response_bytes = client.recv(4096)
+        response = json.loads(response_bytes.decode("utf-8"))
+
+        client.close()
+        return response
+
+    except Exception as e:
+        return {
+            "status": "ERROR",
+            "message": str(e)
+        }
+    
+def delete_file(file_name):
+    request = {
+        "type": "DELETE_REQUEST",
+        "file_name": file_name
+    }
+
+    try:
+        client = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        client.connect((HOST, PORT))
+        client.sendall(json.dumps(request).encode("utf-8"))
+
+        response_bytes = client.recv(4096)
+        response = json.loads(response_bytes.decode("utf-8"))
+        print("[CLIENT] Response from Master:", response)
+
+        client.close()
+
+    except Exception as e:
+        print("[CLIENT] Delete request failed:", e)
+        return
+
+    if response.get("status") != "OK":
+        print("[CLIENT] Delete failed:", response)
+        return
+
+    chunks = response["chunks"]
+
+    delete_results = []
+
+    for chunk_info in chunks:
+        chunk_id = chunk_info["chunk_id"]
+        replicas = chunk_info["replicas"]
+
+        for replica in replicas:
+            host = replica["host"]
+            port = replica["port"]
+            node = replica["node"]
+
+            print(f"[CLIENT] Deleting {chunk_id} from {node} at {host}:{port}")
+
+            result = delete_chunk_from_datanode(chunk_id, host, port)
+            print(f"[CLIENT] Delete result: {result}")
+
+            delete_results.append(result)
+
+    print(f"[CLIENT] File {file_name} deleted from metadata and DataNodes.")
+
 if __name__ == "__main__":
     
-    upload_file("../input_files/example.txt")
-
+    # upload_file("../input_files/example.txt")
+    delete_file("example.txt")
     # response = request_download_from_master("example.txt")
 
     # print(response)

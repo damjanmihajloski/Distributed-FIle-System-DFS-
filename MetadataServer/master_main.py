@@ -25,7 +25,6 @@ def start_master():
     server.settimeout(30.0)
 
     print(f"Master server listening on {HOST}:{PORT}")
-
     while True:
         conn, addr = server.accept()
         print("Connected by", addr)
@@ -36,6 +35,7 @@ def start_master():
          #  print("Zdravo 2")
 
             print("REQUEST:", request)
+            print("REQUEST TYPE:", request["type"])
             # print("FILE_NAME:", request["file_name"])
             # print("TYPE:", type(request["file_name"]))
 
@@ -62,7 +62,10 @@ def start_master():
                     "status" : "OK",
                     "message" : "Hearthbeat recieved"
                 }
-            
+            elif request["type"] == "DELETE_REQUEST":
+                file_name = request["file_name"]
+                response = delete_request(file_name)
+
             else:
                 response = {
                     "status" : "ERROR",
@@ -226,6 +229,26 @@ def get_datanode_statuses():
 
     return statuses
 
+def delete_request(file_name):
+    files_metadata = load_files_metadata()
+
+    if file_name not in files_metadata:
+        return {
+            "status": "ERROR",
+            "message": f"File {file_name} does not exist"
+        }
+
+    file_info = files_metadata[file_name]
+    chunks = file_info["chunks"]
+
+    del files_metadata[file_name]
+    save_files_metadata(files_metadata)
+
+    return {
+        "status": "OK",
+        "file_name": file_name,
+        "chunks": chunks
+    }
 
 if __name__ == "__main__":
     start_master()
