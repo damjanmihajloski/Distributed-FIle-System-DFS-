@@ -98,7 +98,7 @@ def upload_request(file_name, num_chunks):
     # datanodes_metadata = load_datanodes_metadata()
     # active_datanodes = get_active_datanodes(datanodes_metadata)
 
-    active_datanodes = get_active_datanodes_by_hearthbeat()
+    active_datanodes = get_active_datanodes_by_heartbeat()
 
     print("ACTIVE DATANODES:", active_datanodes)
     print("LAST SEEN:", datanodes_last_seen)
@@ -182,23 +182,49 @@ def download_request(file_name):
     }
 
 
-def get_active_datanodes_by_hearthbeat():
-    datanodes_metadata = load_datanodes_metadata()
+def get_active_datanodes_by_heartbeat():
+    statuses = get_datanode_statuses()
+
     active_nodes = []
+
+    for node_id, info in statuses.items():
+        if info["status"] == "alive":
+            active_nodes.append({
+                "id": node_id,
+                "host": info["host"],
+                "port": info["port"]
+            })
+
+    print("NODE STATUSES:", statuses)
+    print("ACTIVE NODES:", active_nodes)
+
+    return active_nodes
+
+
+def get_datanode_statuses():
+    datanodes_metadata = load_datanodes_metadata()
     now = time.time()
+
+    statuses = {}
 
     for node_id, node_info in datanodes_metadata.items():
         last_seen = datanodes_last_seen.get(node_id)
 
-        if last_seen is not None and now - last_seen <= HEARTBEAT_TIMEOUT:
-            active_nodes.append({
-                "id": node_id,
-                "host" : node_info["host"],
-                "port" : node_info["port"]
-            })
+        if last_seen is None:
+            status = "unknown"
+        elif now - last_seen <= HEARTBEAT_TIMEOUT:
+            status = "alive"
+        else:
+            status = "dead"
 
-    return active_nodes
+        statuses[node_id] = {
+            "host": node_info["host"],
+            "port": node_info["port"],
+            "status": status,
+            "last_seen": last_seen
+        }
 
+    return statuses
 
 
 if __name__ == "__main__":
